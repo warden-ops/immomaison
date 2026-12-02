@@ -197,6 +197,8 @@ MRCS = [
             ("Fleurimont", "arrondissement", "fleurimont"),
             ("Lennoxville", "arrondissement", "lennoxville"),
             ("Des Nations", "arrondissement", "des-nations"),
+            ("Jacques-Cartier", "secteur", "jacques-cartier"),
+            ("Mont-Bellevue", "secteur", "mont-bellevue"),
         ],
     },
 ]
@@ -208,6 +210,7 @@ TYPE_LABELS = {
     "municipalite": "Municipalité",
     "paroisse": "Municipalité de paroisse",
     "arrondissement": "Arrondissement de Sherbrooke",
+    "secteur": "Secteur de Sherbrooke",
 }
 
 
@@ -651,8 +654,27 @@ def write_sitemap(entries):
     (ROOT / "sitemap.xml").write_text(content, encoding="utf-8")
 
 
+# Pages rédigées à la main (ne pas régénérer): elles sont sauvegardées puis restaurées.
+CUSTOM_PAGES = [
+    "index.html",
+    "sherbrooke/index.html",
+    "magog/index.html",
+    "bromont/index.html",
+    "fleurimont/index.html",
+    "lennoxville/index.html",
+    "jacques-cartier/index.html",
+    "mont-bellevue/index.html",
+    "ascot-corner/index.html",
+]
+
+
 def main():
     entries = collect_all_entries()
+    saved = {}
+    for rel in CUSTOM_PAGES:
+        f = OUT / rel
+        if f.exists():
+            saved[rel] = f.read_bytes()
     if OUT.exists():
         import shutil
         shutil.rmtree(OUT)
@@ -675,6 +697,11 @@ def main():
     manifest = [{"name": e["name"], "slug": e["slug"], "mrc": e["mrc_name"], "type": e["type"]} for e in entries]
     (ROOT / "data").mkdir(exist_ok=True)
     (ROOT / "data" / "municipalities.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    for rel, content in saved.items():
+        f = OUT / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(content)
 
     write_sitemap(entries)
     print(f"Generated {len(entries)} municipality pages + {len(MRCS)} MRC hubs + 2 index pages")
