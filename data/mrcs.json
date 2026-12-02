@@ -182,7 +182,9 @@
       {"name": "Brompton–Rock Forest–Saint-Élie–Deauville", "type": "arrondissement", "slug": "brompton-rock-forest-saint-elie-deauville"},
       {"name": "Fleurimont", "type": "arrondissement", "slug": "fleurimont"},
       {"name": "Lennoxville", "type": "arrondissement", "slug": "lennoxville"},
-      {"name": "Des Nations", "type": "arrondissement", "slug": "des-nations"}
+      {"name": "Des Nations", "type": "arrondissement", "slug": "des-nations"},
+      {"name": "Jacques-Cartier", "type": "secteur", "slug": "jacques-cartier"},
+      {"name": "Mont-Bellevue", "type": "secteur", "slug": "mont-bellevue"}
     ]
   }
 ]
