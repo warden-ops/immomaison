@@ -11,6 +11,27 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "estrie"
 BASE_URL = "https://immobiliermaison.com"
 TODAY = "2026-06-14"
+SITEMAP_LASTMOD = "2026-12-11"
+# Pages substantielles, conservées dans le sitemap. Les autres municipalités
+# générées sont des gabarits minces : noindex, follow, hors sitemap.
+INDEXABLE_SLUGS = (
+    "bromont",
+    "ascot-corner",
+    "magog",
+    "sherbrooke",
+    "fleurimont",
+    "lennoxville",
+    "jacques-cartier",
+    "mont-bellevue",
+)
+
+
+def json_ld(obj):
+    """JSON-LD en UTF-8. Pas d'entités HTML (&Eacute; et cie) dans les chaînes."""
+    payload = json.dumps(obj, ensure_ascii=False, indent=4)
+    if any(token in payload for token in ("&Eacute;", "&eacute;", "&agrave;", "&#")):
+        raise SystemExit("JSON-LD must use UTF-8 characters, not HTML entities")
+    return payload
 
 MRCS = [
     {
@@ -283,12 +304,12 @@ def intro_paragraph(entry):
             f"Vous souhaitez vendre ou acheter une propriété de prestige dans l'arrondissement {name} à Sherbrooke ? "
             f"L'Équipe Chiasson De Francesco, courtiers immobiliers RE/MAX D'ABORD, connaît intimement le marché "
             f"immobilier de ce secteur sherbrookois. De la mise en marché haut de gamme à la négociation stratégique, "
-            f"nous maximisons la valeur de votre patrimoine dans l'un des arrondissements les plus recherchés de l'Estrie."
+            f"nous vous accompagnons dans la vente ou l'achat de votre propriété dans l'un des arrondissements de l'Estrie."
         )
 
     if entry["type"] == "ville":
         return (
-            f"Le marché immobilier à {name} exige une expertise locale et une mise en marché irréprochable. "
+            f"Le marché immobilier à {name} demande une bonne connaissance du secteur et une mise en marché soignée. "
             f"Basés à Sherbrooke et actifs dans toute la MRC {mrc}, les courtiers de l'Équipe Chiasson De Francesco "
             f"accompagnent vendeurs et acheteurs de propriétés résidentielles et commerciales à {name} avec rigueur, "
             f"transparence et un service de prestige."
@@ -351,10 +372,47 @@ def render_page(entry, all_entries, page_kind="municipality"):
 
     intro = intro_paragraph(entry)
     market = market_paragraph(entry)
+    robots = (
+        "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+        if slug in INDEXABLE_SLUGS
+        else "noindex, follow"
+    )
 
     schema_area = geo_name
     if entry.get("is_borough"):
         schema_area = f"{name}, Sherbrooke, QC"
+
+    schema_json = json_ld({
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "Accueil", "item": f"{BASE_URL}/"},
+                    {"@type": "ListItem", "position": 2, "name": "Estrie", "item": f"{BASE_URL}/estrie/"},
+                    {"@type": "ListItem", "position": 3, "name": breadcrumb_mid[0], "item": breadcrumb_mid[1]},
+                    {"@type": "ListItem", "position": 4, "name": name, "item": canonical},
+                ],
+            },
+            {
+                "@type": "RealEstateAgent",
+                "name": f"Équipe Chiasson De Francesco — {name}",
+                "url": canonical,
+                "telephone": "+1-819-919-4631",
+                "email": "info@immobiliermaison.com",
+                "areaServed": {"@type": "City", "name": schema_area},
+                "parentOrganization": {"@type": "Organization", "name": "RE/MAX D'ABORD"},
+                "address": {
+                    "@type": "PostalAddress",
+                    "streetAddress": "157 boul. Jacques-Cartier Sud",
+                    "addressLocality": "Sherbrooke",
+                    "addressRegion": "QC",
+                    "postalCode": "J1J 2Z4",
+                    "addressCountry": "CA",
+                },
+            },
+        ],
+    })
 
     return f"""<!DOCTYPE html>
 <html lang="fr-CA" class="scroll-smooth">
@@ -364,7 +422,7 @@ def render_page(entry, all_entries, page_kind="municipality"):
     <title>{title}</title>
     <meta name="description" content="{description}">
     <meta name="keywords" content="{keywords}">
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="robots" content="{robots}">
     <meta name="author" content="Équipe Chiasson De Francesco">
     <meta name="geo.region" content="CA-QC">
     <meta name="geo.placename" content="{geo_name}">
@@ -398,37 +456,7 @@ def render_page(entry, all_entries, page_kind="municipality"):
     </script>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
     <script type="application/ld+json">
-    {{
-        "@context": "https://schema.org",
-        "@graph": [
-            {{
-                "@type": "BreadcrumbList",
-                "itemListElement": [
-                    {{ "@type": "ListItem", "position": 1, "name": "Accueil", "item": "{BASE_URL}/" }},
-                    {{ "@type": "ListItem", "position": 2, "name": "Estrie", "item": "{BASE_URL}/estrie/" }},
-                    {{ "@type": "ListItem", "position": 3, "name": "{breadcrumb_mid[0]}", "item": "{breadcrumb_mid[1]}" }},
-                    {{ "@type": "ListItem", "position": 4, "name": "{name}", "item": "{canonical}" }}
-                ]
-            }},
-            {{
-                "@type": "RealEstateAgent",
-                "name": "Équipe Chiasson De Francesco — {name}",
-                "url": "{canonical}",
-                "telephone": "+1-819-919-4631",
-                "email": "info@immobiliermaison.com",
-                "areaServed": {{ "@type": "City", "name": "{schema_area}" }},
-                "parentOrganization": {{ "@type": "Organization", "name": "RE/MAX D'ABORD" }},
-                "address": {{
-                    "@type": "PostalAddress",
-                    "streetAddress": "157 boul. Jacques-Cartier Sud",
-                    "addressLocality": "Sherbrooke",
-                    "addressRegion": "QC",
-                    "postalCode": "J1J 2Z4",
-                    "addressCountry": "CA"
-                }}
-            }}
-        ]
-    }}
+    {schema_json}
     </script>
     <style>
         .form-iframe-wrapper {{ min-height: 624px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,0.95); }}
@@ -542,9 +570,9 @@ def render_mrc_hub(mrc, entries):
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Courtier immobilier MRC {name} | Estrie — immobiliermaison.com</title>
-    <meta name="description" content="Courtiers immobiliers RE/MAX dans la MRC {name}, Estrie. {len(muni_entries)} municipalités desservies par l'Équipe Chiasson De Francesco. Évaluation gratuite.">
+    <meta name="description" content="Municipalités de la MRC {name}, en Estrie. L'Équipe Chiasson De Francesco, courtiers RE/MAX D'ABORD, y accompagne l'achat et la vente.">
     <link rel="canonical" href="{canonical}">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="noindex, follow">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>tailwind.config={{theme:{{extend:{{colors:{{remaxRed:'#E11B22',luxuryDark:'#0A1128'}},fontFamily:{{serif:['Playfair Display','serif'],sans:['Montserrat','sans-serif']}}}}}}}}</script>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600&family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
@@ -622,9 +650,9 @@ def render_municipalities_index(entries):
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Toutes les municipalités de l'Estrie | immobiliermaison.com</title>
-    <meta name="description" content="Index de {len(entries)} pages SEO — courtier immobilier par municipalité en Estrie. Équipe Chiasson De Francesco, RE/MAX.">
+    <meta name="description" content="Index alphabétique des municipalités de l'Estrie. L'Équipe Chiasson De Francesco, courtiers immobiliers RE/MAX D'ABORD, dessert Sherbrooke et la région.">
     <link rel="canonical" href="{BASE_URL}/estrie/municipalites/">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="noindex, follow">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>tailwind.config={{theme:{{extend:{{colors:{{remaxRed:'#E11B22',luxuryDark:'#0A1128'}},fontFamily:{{serif:['Playfair Display','serif'],sans:['Montserrat','sans-serif']}}}}}}}}</script>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600&family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
@@ -638,14 +666,17 @@ def render_municipalities_index(entries):
 
 
 def write_sitemap(entries):
-    urls = [f"  <url><loc>{BASE_URL}/</loc><priority>1.0</priority></url>"]
-    urls.append(f"  <url><loc>{BASE_URL}/estrie/</loc><priority>0.9</priority></url>")
-    urls.append(f"  <url><loc>{BASE_URL}/estrie/municipalites/</loc><priority>0.8</priority></url>")
-    for mrc in MRCS:
-        urls.append(f"  <url><loc>{BASE_URL}/estrie/mrc-{mrc['slug']}/</loc><priority>0.7</priority></url>")
-    for e in entries:
-        urls.append(f"  <url><loc>{BASE_URL}/estrie/{e['slug']}/</loc><priority>0.6</priority></url>")
-
+    """Accueil, hub Estrie et secteurs substantiels seulement. Pages minces exclues."""
+    known = {e["slug"] for e in entries}
+    specs = [(f"{BASE_URL}/", "1.0"), (f"{BASE_URL}/estrie/", "0.9")]
+    for slug in INDEXABLE_SLUGS:
+        if slug not in known:
+            continue
+        specs.append((f"{BASE_URL}/estrie/{slug}/", "0.6"))
+    urls = [
+        f"  <url><loc>{loc}</loc><lastmod>{SITEMAP_LASTMOD}</lastmod><priority>{priority}</priority></url>"
+        for loc, priority in specs
+    ]
     content = f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 {chr(10).join(urls)}
@@ -704,8 +735,9 @@ def main():
         f.write_bytes(content)
 
     write_sitemap(entries)
+    indexed = sum(1 for e in entries if e["slug"] in INDEXABLE_SLUGS)
     print(f"Generated {len(entries)} municipality pages + {len(MRCS)} MRC hubs + 2 index pages")
-    print(f"Sitemap updated with {len(entries) + len(MRCS) + 3} URLs")
+    print(f"Sitemap: accueil, Estrie et {indexed} secteurs (pages minces en noindex, hors sitemap)")
 
 
 if __name__ == "__main__":
