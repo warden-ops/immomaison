@@ -3,6 +3,17 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $Out = Join-Path $Root "estrie"
 $BaseUrl = "https://immobiliermaison.com"
+$SitemapLastmod = "2026-12-11"
+# Secteurs rédigés à la main. Les autres municipalités générées restent noindex.
+$IndexableSlugs = @(
+    "bromont", "ascot-corner", "magog", "sherbrooke",
+    "fleurimont", "lennoxville", "jacques-cartier", "mont-bellevue"
+)
+$CustomPages = @(
+    "index.html", "sherbrooke/index.html", "magog/index.html", "bromont/index.html",
+    "fleurimont/index.html", "lennoxville/index.html", "jacques-cartier/index.html",
+    "mont-bellevue/index.html", "ascot-corner/index.html"
+)
 $mrcs = Get-Content (Join-Path $Root "data\mrcs.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 $Utf8 = New-Object System.Text.UTF8Encoding $true
 
@@ -62,10 +73,10 @@ function Fr([string]$t) {
 function Get-Intro($e) {
     $name = $e.name; $mrc = $e.mrc_name
     if ($e.is_borough) {
-        return "Vous souhaitez vendre ou acheter une propri&eacute;t&eacute; de prestige dans l'arrondissement $name &agrave; Sherbrooke ? L'&Eacute;quipe Chiasson De Francesco, courtiers immobiliers RE/MAX D'ABORD, conna&icirc;t intimement le march&eacute; immobilier de ce secteur sherbrookois. De la mise en march&eacute; haut de gamme &agrave; la n&eacute;gociation strat&eacute;gique, nous maximisons la valeur de votre patrimoine dans l'un des arrondissements les plus recherch&eacute;s de l'Estrie."
+        return "Vous souhaitez vendre ou acheter une propri&eacute;t&eacute; de prestige dans l'arrondissement $name &agrave; Sherbrooke ? L'&Eacute;quipe Chiasson De Francesco, courtiers immobiliers RE/MAX D'ABORD, conna&icirc;t intimement le march&eacute; immobilier de ce secteur sherbrookois. De la mise en march&eacute; haut de gamme &agrave; la n&eacute;gociation strat&eacute;gique, nous vous accompagnons dans la vente ou l'achat de votre propri&eacute;t&eacute; dans l'un des arrondissements de l'Estrie."
     }
     if ($e.type -eq 'ville') {
-        return "Le march&eacute; immobilier &agrave; $name exige une expertise locale et une mise en march&eacute; irr&eacute;prochable. Bas&eacute;s &agrave; Sherbrooke et actifs dans toute la MRC $mrc, les courtiers de l'&Eacute;quipe Chiasson De Francesco accompagnent vendeurs et acheteurs de propri&eacute;t&eacute;s r&eacute;sidentielles et commerciales &agrave; $name avec rigueur, transparence et un service de prestige."
+        return "Le march&eacute; immobilier &agrave; $name demande une bonne connaissance du secteur et une mise en march&eacute; soign&eacute;e. Bas&eacute;s &agrave; Sherbrooke et actifs dans toute la MRC $mrc, les courtiers de l'&Eacute;quipe Chiasson De Francesco accompagnent vendeurs et acheteurs de propri&eacute;t&eacute;s r&eacute;sidentielles et commerciales &agrave; $name avec rigueur, transparence et un service de prestige."
     }
     return "Que vous poss&eacute;diez une r&eacute;sidence, un chalet ou un terrain &agrave; $name, la vente d'une propri&eacute;t&eacute; en Estrie demande un courtier qui comprend les r&eacute;alit&eacute;s du march&eacute; de la MRC $mrc. L'&Eacute;quipe Chiasson De Francesco offre une &eacute;valuation immobili&egrave;re gratuite, une strat&eacute;gie de mise en march&eacute; sur mesure et un accompagnement personnalis&eacute; pour chaque transaction &agrave; $name."
 }
@@ -121,7 +132,9 @@ function Render-MuniPage($e) {
     $navMuni = "Municipalit&eacute;s"
     $footTeam = "&Eacute;quipe Chiasson De Francesco &middot; RE/MAX D'ABORD"
     $ogTitle = "Courtier immobilier $name | &Eacute;quipe Chiasson De Francesco"
-    $schemaName = "&Eacute;quipe Chiasson De Francesco - $name"
+    # JSON-LD : caractères UTF-8, jamais d'entités HTML.
+    $schemaName = "Équipe Chiasson De Francesco - $name"
+    $robots = if ($IndexableSlugs -contains $slug) { "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" } else { "noindex, follow" }
 
     @"
 <!DOCTYPE html>
@@ -131,7 +144,7 @@ function Render-MuniPage($e) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>$title</title>
     <meta name="description" content="$desc">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="$robots">
     <meta name="geo.region" content="CA-QC">
     <meta name="geo.placename" content="$geo">
     <link rel="canonical" href="$canonical">
@@ -221,6 +234,13 @@ function Render-MuniPage($e) {
 "@
 }
 
+# Conserver les pages rédigées à la main (JSON-LD, noindex déjà posé ailleurs).
+$saved = @{}
+foreach ($rel in $CustomPages) {
+    $f = Join-Path $Out ($rel -replace '/','\')
+    if (Test-Path -LiteralPath $f) { $saved[$rel] = [IO.File]::ReadAllBytes($f) }
+}
+
 # Clean output
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 New-Item -ItemType Directory -Path $Out -Force | Out-Null
@@ -246,8 +266,9 @@ foreach ($mrc in $mrcs) {
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Courtier immobilier MRC $($mrc.name) | Estrie - immobiliermaison.com</title>
-    <meta name="description" content="Courtiers immobiliers RE/MAX dans la MRC $($mrc.name), Estrie. $($muniEntries.Count) municipalites desservies par l'Équipe Chiasson De Francesco.">
+    <meta name="description" content="Municipalités de la MRC $($mrc.name), en Estrie. L'Équipe Chiasson De Francesco, courtiers RE/MAX D'ABORD, y accompagne l'achat et la vente.">
     <link rel="canonical" href="$BaseUrl/estrie/mrc-$($mrc.slug)/">
+    <meta name="robots" content="noindex, follow">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>tailwind.config={theme:{extend:{colors:{remaxRed:'#E11B22',luxuryDark:'#0A1128'},fontFamily:{serif:['Playfair Display','serif'],sans:['Montserrat','sans-serif']}}}}</script>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600&family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
@@ -287,7 +308,7 @@ $estrieHtml = @"
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Courtier immobilier Estrie | Cantons-de-l'Est - immobiliermaison.com</title>
-    <meta name="description" content="Courtiers immobiliers RE/MAX dans toute l'Estrie. $($entries.Count) municipalites desservies. Équipe Chiasson De Francesco.">
+    <meta name="description" content="Courtiers immobiliers RE/MAX dans toute l'Estrie. $($entries.Count) municipalités desservies. Équipe Chiasson De Francesco.">
     <link rel="canonical" href="$BaseUrl/estrie/">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>tailwind.config={theme:{extend:{colors:{remaxRed:'#E11B22',luxuryDark:'#0A1128'},fontFamily:{serif:['Playfair Display','serif'],sans:['Montserrat','sans-serif']}}}}</script>
@@ -297,8 +318,8 @@ $estrieHtml = @"
     <header class="bg-luxuryDark text-white py-8"><div class="max-w-7xl mx-auto px-6"><a href="$BaseUrl/" class="font-serif text-3xl font-bold uppercase">Immobilier<span class="text-remaxRed">maison</span></a></div></header>
     <main class="max-w-7xl mx-auto px-6 py-16">
         <h1 class="font-serif text-4xl md:text-6xl text-luxuryDark mb-6">Courtier immobilier en Estrie</h1>
-        <p class="text-gray-500 font-light text-lg max-w-3xl mb-12">L'Estrie compte 9 MRC et $($entries.Count) municipalites. L'Équipe Chiasson De Francesco dessert l'ensemble du territoire.</p>
-        <p class="mb-12"><a href="$BaseUrl/estrie/municipalites/" class="text-remaxRed font-semibold text-sm uppercase tracking-widest">Index alphabetique complet</a></p>
+        <p class="text-gray-500 font-light text-lg max-w-3xl mb-12">L'Estrie compte 9 MRC et $($entries.Count) municipalités. L'Équipe Chiasson De Francesco dessert l'ensemble du territoire.</p>
+        <p class="mb-12"><a href="$BaseUrl/estrie/municipalites/" class="text-remaxRed font-semibold text-sm uppercase tracking-widest">Index alphabétique complet</a></p>
         $mrcSections
     </main>
 </body>
@@ -317,25 +338,40 @@ $muniIndex = @"
 <html lang="fr-CA">
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Toutes les municipalites de l'Estrie | immobiliermaison.com</title>
-    <meta name="description" content="Index de $($entries.Count) pages - courtier immobilier par municipalite en Estrie.">
+    <title>Toutes les municipalités de l'Estrie | immobiliermaison.com</title>
+    <meta name="description" content="Index alphabétique des municipalités de l'Estrie. L'Équipe Chiasson De Francesco, courtiers immobiliers RE/MAX D'ABORD, dessert Sherbrooke et la région.">
+    <meta name="robots" content="noindex, follow">
     <link rel="canonical" href="$BaseUrl/estrie/municipalites/">
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="font-sans bg-[#FDFDFD] p-8">
-    <h1 class="text-3xl font-bold mb-8"><a href="$BaseUrl/estrie/" class="text-gray-400 text-sm">Estrie</a> - Municipalites ($($entries.Count))</h1>
+    <h1 class="text-3xl font-bold mb-8"><a href="$BaseUrl/estrie/" class="text-gray-400 text-sm">Estrie</a> - Municipalités ($($entries.Count))</h1>
     <ul class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 text-sm">$alphaLinks</ul>
 </body>
 </html>
 "@
 [IO.File]::WriteAllText((Join-Path $muniDir "index.html"), $muniIndex, $Utf8)
 
-# Sitemap
-$urls = @("<url><loc>$BaseUrl/</loc><priority>1.0</priority></url>", "<url><loc>$BaseUrl/estrie/</loc><priority>0.9</priority></url>", "<url><loc>$BaseUrl/estrie/municipalites/</loc><priority>0.8</priority></url>")
-foreach ($mrc in $mrcs) { $urls += "<url><loc>$BaseUrl/estrie/mrc-$($mrc.slug)/</loc><priority>0.7</priority></url>" }
-foreach ($e in $entries) { $urls += "<url><loc>$BaseUrl/estrie/$($e.slug)/</loc><priority>0.6</priority></url>" }
+foreach ($rel in $saved.Keys) {
+    $f = Join-Path $Out ($rel -replace '/','\')
+    $dir = Split-Path -Parent $f
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    [IO.File]::WriteAllBytes($f, $saved[$rel])
+}
+
+# Sitemap : pages minces (municipalités gabarit, MRC, index) exclues.
+$known = @($entries | ForEach-Object { $_.slug })
+$urls = @(
+    "<url><loc>$BaseUrl/</loc><lastmod>$SitemapLastmod</lastmod><priority>1.0</priority></url>",
+    "<url><loc>$BaseUrl/estrie/</loc><lastmod>$SitemapLastmod</lastmod><priority>0.9</priority></url>"
+)
+foreach ($slug in $IndexableSlugs) {
+    if ($known -contains $slug) {
+        $urls += "<url><loc>$BaseUrl/estrie/$slug/</loc><lastmod>$SitemapLastmod</lastmod><priority>0.6</priority></url>"
+    }
+}
 $sitemap = "<?xml version=`"1.0`" encoding=`"UTF-8`"?>`n<urlset xmlns=`"http://www.sitemaps.org/schemas/sitemap/0.9`">`n  $($urls -join "`n  ")`n</urlset>`n"
 [IO.File]::WriteAllText((Join-Path $Root "sitemap.xml"), $sitemap, $Utf8)
 
 Write-Host "Generated $($entries.Count) municipality pages + $($mrcs.Count) MRC hubs + 2 index pages"
-Write-Host "Sitemap: $($urls.Count) URLs"
+Write-Host "Sitemap: $($urls.Count) URLs (pages minces en noindex, hors sitemap)"
